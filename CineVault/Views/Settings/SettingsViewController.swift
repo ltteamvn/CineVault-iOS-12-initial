@@ -119,6 +119,15 @@ final class SettingsViewController: UIViewController {
         toggleRow.alignment = .center
         vStack.addArrangedSubview(toggleRow)
 
+        let pasteBtn = makeActionButton(
+            title: "Dán nhanh Proxy (IP:Port:User:Pass)",
+            bg: UIColor.cvCyan.withAlphaComponent(0.18),
+            fg: .cvCyan,
+            target: self,
+            action: #selector(smartPasteProxyTapped)
+        )
+        vStack.addArrangedSubview(pasteBtn)
+
         configureField(proxyNameField, placeholder: "Tên gợi nhớ (ví dụ: Proxy US 01)")
         vStack.addArrangedSubview(proxyNameField)
 
@@ -131,7 +140,7 @@ final class SettingsViewController: UIViewController {
         proxyProtoSegment.setTitleTextAttributes([.foregroundColor: UIColor.black, .font: UIFont.systemFont(ofSize: 11, weight: .bold)], for: .selected)
         vStack.addArrangedSubview(proxyProtoSegment)
 
-        configureField(proxyHostField, placeholder: "IPv4, IPv6 hoặc Host:Port")
+        configureField(proxyHostField, placeholder: "Dán IP:Port:User:Pass hoặc nhập IPv4/IPv6")
         proxyHostField.keyboardType = .asciiCapable
         proxyHostField.autocapitalizationType = .none
         proxyHostField.autocorrectionType = .no
@@ -476,18 +485,43 @@ final class SettingsViewController: UIViewController {
         store.isProxyEnabled = proxyToggle.isOn
     }
 
+    @objc private func smartPasteProxyTapped() {
+        guard let clip = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !clip.isEmpty else {
+            proxyStatusLabel.text = "Khay nhớ tạm đang trống. Hãy copy chuỗi proxy trước (ví dụ: 89.106.0.223:29742:lytran:lytran)."
+            proxyStatusLabel.textColor = .cvOrange
+            proxyStatusLabel.isHidden = false
+            return
+        }
+        applyParsedProxyString(clip, forceOverwriteCreds: true)
+        saveProxy(asNew: false)
+        proxyStatusLabel.text = "✓ Đã nhận dạng & lưu Proxy: \(proxyHostField.text ?? ""):\(proxyPortField.text ?? "")"
+        proxyStatusLabel.textColor = .cvEmerald
+        proxyStatusLabel.isHidden = false
+    }
+
     @objc private func proxyHostDidChange() {
         let raw = proxyHostField.text ?? ""
+        applyParsedProxyString(raw, forceOverwriteCreds: false)
+    }
+
+    private func applyParsedProxyString(_ raw: String, forceOverwriteCreds: Bool) {
         let parsed = ProxyManager.parseHostInput(raw)
-        if let p = parsed.port {
+        if parsed.host != raw || parsed.port != nil || parsed.username != nil || parsed.protocolType != nil {
             proxyHostField.text = parsed.host
+        }
+        if let p = parsed.port {
             proxyPortField.text = "\(p)"
         }
-        if let u = parsed.username, (proxyUserField.text ?? "").isEmpty {
+        if let u = parsed.username, (forceOverwriteCreds || (proxyUserField.text ?? "").isEmpty) {
             proxyUserField.text = u
         }
-        if let pw = parsed.password, (proxyPassField.text ?? "").isEmpty {
+        if let pw = parsed.password, (forceOverwriteCreds || (proxyPassField.text ?? "").isEmpty) {
             proxyPassField.text = pw
+        }
+        if let proto = parsed.protocolType,
+           let idx = ProxyProtocolType.allCases.firstIndex(of: proto) {
+            proxyProtoSegment.selectedSegmentIndex = idx
         }
     }
 

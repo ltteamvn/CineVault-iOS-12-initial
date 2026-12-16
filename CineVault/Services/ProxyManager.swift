@@ -113,48 +113,122 @@ enum ProxyManager {
         return true
     }
 
-    /// Smart parser for strings pasted like `1.2.3.4:8080`, `[2001:db8::1]:1080`, or `user:pass@1.2.3.4:8080`.
-    static func parseHostInput(_ raw: String) -> (host: String, port: Int?, username: String?, password: String?) {
+    /// Smart parser for strings pasted like:
+    /// - `89.106.0.223:29742:lytran:lytran` (`host:port:user:pass`)
+    /// - `user:pass@89.106.0.223:29742`
+    /// - `socks5://user:pass@host:port` or `http://host:port`
+    /// - `[2001:db8::1]:1080` or `[2001:db8::1]:1080:user:pass`
+    /// - `host:port` or `host|port|user|pass`
+    static func parseHostInput(_ raw: String) -> (host: String, port: Int?, username: String?, password: String?, protocolType: ProxyProtocolType?) {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var detectedProto: ProxyProtocolType?
+
+        let lower = text.lowercased()
+        if lower.hasPrefix("socks5://") {
+            detectedProto = .socks5
+            text = String(text.dropFirst("socks5://".count))
+        } else if lower.hasPrefix("socks://") {
+            detectedProto = .socks5
+            text = String(text.dropFirst("socks://".count))
+        } else if lower.hasPrefix("https://") {
+            detectedProto = .httpsTLS
+            text = String(text.dropFirst("https://".count))
+        } else if lower.hasPrefix("http://") {
+            detectedProto = .httpConnect
+            text = String(text.dropFirst("http://".count))
+        }
+
+        // Remove trailing slash if pasted from URL
+        while text.hasSuffix("/") {
+            text.removeLast()
+        }
+
         var parsedUser: String?
         var parsedPass: String?
 
+        // Format: user:pass@host:port or user:pass@[ipv6]:port
         if let atIdx = text.lastIndex(of: "@") {
             let credPart = String(text[..<atIdx])
             text = String(text[text.index(after: atIdx)...])
             if let colonIdx = credPart.firstIndex(of: ":") {
                 parsedUser = String(credPart[..<colonIdx])
                 parsedPass = String(credPart[credPart.index(after: colonIdx)...])
-            } else {
+            } else if !credPart.isEmpty {
                 parsedUser = credPart
             }
         }
 
+        // Format: [2001:db8::1]:1080 or [2001:db8::1]:1080:user:pass
         if text.hasPrefix("[") {
             if let closeBracket = text.firstIndex(of: "]") {
                 let ipv6 = String(text[text.index(after: text.startIndex)..<closeBracket])
                 let remainder = String(text[text.index(after: closeBracket)...])
-                if remainder.hasPrefix(":"), let p = Int(remainder.dropFirst()), (1...65535).contains(p) {
-                    return (ipv6, p, parsedUser, parsedPass)
+                if remainder.hasPrefix(":") {
+                    let tailParts = remainder.dropFirst().split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+                    if let first = tailParts.first, let p = Int(first), (1...65535).contains(p) {
+                        let u = tailParts.count >= 2 && !tailParts[1].isEmpty ? tailParts[1] : parsedUser
+                        let pw = tailParts.count >= 3 ? tailParts[2] : parsedPass
+                        return (ipv6, p, u, pw, detectedProto)
+                    }
                 }
-                return (ipv6, nil, parsedUser, parsedPass)
+                return (ipv6, nil, parsedUser, parsedPass, detectedProto)
             }
         }
 
-        let colonCount = text.filter { $0 == ":" }.count
-        if colonCount >= 2 {
-            return (text, nil, parsedUser, parsedPass)
-        }
-
-        if colonCount == 1, let colonIdx = text.firstIndex(of: ":") {
-            let hostPart = String(text[..<colonIdx])
-            let portStr = String(text[text.index(after: colonIdx)...])
-            if let p = Int(portStr), (1...65535).contains(p) {
-                return (hostPart, p, parsedUser, parsedPass)
+        // Format: pipe-delimited `host|port|user|pass`
+        if text.contains("|") {
+            let pipeParts = text.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespaces) }
+            if pipeParts.count >= 2, let p = Int(pipeParts[1]), (1...65535).contains(p) {
+                let u = pipeParts.count >= 3 && !pipeParts[2].isEmpty ? pipeParts[2] : parsedUser
+                let pw = pipeParts.count >= 4 ? pipeParts[3] : parsedPass
+                return (pipeParts[0], p, u, pw, detectedProto)
             }
         }
 
-        return (text, nil, parsedUser, parsedPass)
+        // Pure IPv6 without brackets (e.g., 2001:db8::1)
+        var addr6 = in6_addr()
+        if inet_pton(AF_INET6, text, &addr6) == 1 {
+            return (text, nil, parsedUser, parsedPass, detectedProto)
+        }
+
+        // Colon-separated formats
+        let colonParts = text.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+
+        // Format: host:port:user:pass (e.g., 89.106.0.223:29742:lytran:lytran)
+        if colonParts.count >= 4,
+           colonParts[0].contains("."),
+           let p = Int(colonParts[1]), (1...65535).contains(p) {
+            let u = colonParts[2]
+            let pw = colonParts[3...].joined(separator: ":")
+            return (colonParts[0], p, u, pw, detectedProto)
+        }
+
+        // Format: user:pass:host:port
+        if colonParts.count == 4,
+           colonParts[2].contains("."),
+           let p = Int(colonParts[3]), (1...65535).contains(p) {
+            return (colonParts[2], p, colonParts[0], colonParts[1], detectedProto)
+        }
+
+        // Format: host:port:user
+        if colonParts.count == 3,
+           colonParts[0].contains("."),
+           let p = Int(colonParts[1]), (1...65535).contains(p) {
+            return (colonParts[0], p, colonParts[2], parsedPass, detectedProto)
+        }
+
+        // Format: host:port
+        if colonParts.count == 2,
+           let p = Int(colonParts[1]), (1...65535).contains(p) {
+            return (colonParts[0], p, parsedUser, parsedPass, detectedProto)
+        }
+
+        // Plain IPv6 with 2+ colons that didn't match above
+        if colonParts.count >= 3 {
+            return (text, nil, parsedUser, parsedPass, detectedProto)
+        }
+
+        return (text, nil, parsedUser, parsedPass, detectedProto)
     }
 
     /// Tests external IP and latency through the configured in-app proxy (iOS 12–18+ compatible).
