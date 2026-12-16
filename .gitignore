@@ -1,0 +1,8 @@
+# Xcode & Intermediate Build Artifacts
+build/
+DerivedData/
+*.xcarchive
+*.xcodeproj
+*.xcworkspace
+.DS_Store
+xcuserdata/

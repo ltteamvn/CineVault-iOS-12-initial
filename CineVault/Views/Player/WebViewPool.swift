@@ -1,0 +1,255 @@
+import UIKit
+import WebKit
+
+private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(target: WKScriptMessageHandler) {
+        self.target = target
+    }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    let tabID: UUID
+    let epoch: Int
+    let webView: WKWebView
+
+    var isLoading: Bool = true { didSet { onStateChange?() } }
+    var estimatedProgress: Double = 0.0 { didSet { onStateChange?() } }
+    var canGoBack: Bool = false { didSet { onStateChange?() } }
+    var errorMessage: String? { didSet { onStateChange?() } }
+
+    var onStateChange: (() -> Void)?
+    var onSeekRestored: ((Double) -> Void)?
+
+    private let store = AppSettingsStore.shared
+    private var observations: [NSKeyValueObservation] = []
+    private var legacySchemeHandler: LegacyProxySchemeHandler?
+
+    init(tab: BrowserTab, epoch: Int) {
+        self.tabID = tab.id
+        self.epoch = epoch
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = store.activeWebsiteDataStore()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.allowsPictureInPictureMediaPlayback = true
+
+        if #available(iOS 14.0, *) {
+            config.defaultWebpagePreferences.allowsContentJavaScript = true
+        } else {
+            config.preferences.javaScriptEnabled = true
+        }
+
+        // On iOS 12–16, register custom scheme handler when in-app proxy is enabled
+        let useLegacyScheme = ProxyManager.usesLegacySchemeProxy && store.isProxyEnabled && (store.activeProxyProfile?.isValid ?? false)
+        var legacyHandlerRef: LegacyProxySchemeHandler?
+        if useLegacyScheme {
+            let handler = LegacyProxySchemeHandler(profile: store.activeProxyProfile, enabled: store.isProxyEnabled)
+            config.setURLSchemeHandler(handler, forURLScheme: LegacyProxySchemeHandler.httpScheme)
+            config.setURLSchemeHandler(handler, forURLScheme: LegacyProxySchemeHandler.httpsScheme)
+            legacyHandlerRef = handler
+        }
+
+        let controller = WKUserContentController()
+        let startJS = WebScriptEngine.documentStartScript(
+            initialMuted: store.isMuted,
+            initialVolume: store.customVolume
+        )
+        let endJS = WebScriptEngine.documentEndScript(
+            initialMuted: store.isMuted,
+            initialVolume: store.customVolume,
+            resumeTime: tab.lastVideoTime
+        )
+
+        controller.addUserScript(WKUserScript(source: startJS, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        controller.addUserScript(WKUserScript(source: endJS, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        config.userContentController = controller
+
+        let wv = WKWebView(frame: .zero, configuration: config)
+        wv.isOpaque = false
+        wv.backgroundColor = .cvBackground
+        wv.scrollView.backgroundColor = .cvBackground
+        wv.allowsBackForwardNavigationGestures = true
+        if #available(iOS 11.0, *) {
+            wv.scrollView.contentInsetAdjustmentBehavior = .never
+        }
+        wv.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1"
+
+        self.webView = wv
+        self.legacySchemeHandler = legacyHandlerRef
+        super.init()
+
+        controller.add(WeakScriptMessageHandler(target: self), name: "cineVaultBridge")
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+
+        setupKVO()
+
+        if let rawURL = URL(string: tab.currentURLString) {
+            let finalURL = useLegacyScheme ? LegacyProxySchemeHandler.rewriteToCustomScheme(rawURL) : rawURL
+            wv.load(URLRequest(url: finalURL))
+        }
+    }
+
+    deinit {
+        observations.removeAll()
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "cineVaultBridge")
+    }
+
+    private func setupKVO() {
+        observations = [
+            webView.observe(\.isLoading, options: [.new]) { [weak self] wv, _ in
+                DispatchQueue.main.async { self?.isLoading = wv.isLoading }
+            },
+            webView.observe(\.estimatedProgress, options: [.new]) { [weak self] wv, _ in
+                DispatchQueue.main.async { self?.estimatedProgress = wv.estimatedProgress }
+            },
+            webView.observe(\.canGoBack, options: [.new]) { [weak self] wv, _ in
+                DispatchQueue.main.async { self?.canGoBack = wv.canGoBack }
+            }
+        ]
+    }
+
+    func syncAudio(muted: Bool, volume: Double) {
+        let js = WebScriptEngine.updateAudioJS(muted: muted, volume: volume)
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    func flushProgressNow() {
+        webView.evaluateJavaScript("if (window.__cineVaultFlushProgress) { window.__cineVaultFlushProgress(); }", completionHandler: nil)
+    }
+
+    func tearDown() {
+        webView.evaluateJavaScript("document.querySelectorAll('video,audio').forEach(function(e){try{e.pause();e.muted=true;}catch(err){}});", completionHandler: nil)
+        webView.stopLoading()
+    }
+
+    // MARK: - WKNavigationDelegate
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        errorMessage = nil
+        isLoading = true
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isLoading = false
+        syncAudio(muted: store.isMuted, volume: store.customVolume)
+        store.updateTabState(
+            tabID: tabID,
+            url: webView.url?.absoluteString,
+            pageTitle: webView.title
+        )
+        if let tab = store.openTabs.first(where: { $0.id == tabID }), tab.lastVideoTime >= 2 {
+            webView.evaluateJavaScript(WebScriptEngine.seekToJS(seconds: tab.lastVideoTime), completionHandler: nil)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let nsErr = error as NSError
+        if nsErr.code == NSURLErrorCancelled { return }
+        isLoading = false
+        errorMessage = error.localizedDescription
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let nsErr = error as NSError
+        if nsErr.code == NSURLErrorCancelled { return }
+        isLoading = false
+        errorMessage = error.localizedDescription
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
+            webView.load(URLRequest(url: url))
+        }
+        return nil
+    }
+
+    // MARK: - WKScriptMessageHandler
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "cineVaultBridge",
+              let dict = message.body as? [String: Any],
+              let type = dict["type"] as? String else {
+            return
+        }
+
+        switch type {
+        case "playbackProgress":
+            let url = dict["url"] as? String
+            let title = dict["title"] as? String
+            let cur = dict["currentTime"] as? Double
+            let dur = dict["duration"] as? Double
+            let src = dict["videoSrc"] as? String
+            store.updateTabState(
+                tabID: tabID,
+                url: url,
+                pageTitle: title,
+                videoTime: cur,
+                videoDuration: dur,
+                videoSrc: src
+            )
+        case "seekRestored":
+            if let t = dict["currentTime"] as? Double, t >= 2 {
+                onSeekRestored?(t)
+            }
+        case "navigateRequest":
+            if let urlStr = dict["url"] as? String, let url = URL(string: urlStr) {
+                webView.load(URLRequest(url: url))
+            }
+        default:
+            break
+        }
+    }
+}
+
+final class WebViewPool {
+    static let shared = WebViewPool()
+    private var instances: [UUID: TabWebInstance] = [:]
+
+    private init() {}
+
+    func instance(for tab: BrowserTab) -> TabWebInstance {
+        let epoch = AppSettingsStore.shared.dataStoreEpoch
+        if let existing = instances[tab.id], existing.epoch == epoch {
+            return existing
+        }
+        if let old = instances[tab.id] {
+            old.tearDown()
+        }
+        let created = TabWebInstance(tab: tab, epoch: epoch)
+        instances[tab.id] = created
+        return created
+    }
+
+    func removeInstance(for tabID: UUID) {
+        instances[tabID]?.tearDown()
+        instances.removeValue(forKey: tabID)
+    }
+
+    func removeAll() {
+        for instance in instances.values {
+            instance.tearDown()
+        }
+        instances.removeAll()
+    }
+
+    func syncAudioAcrossAll(muted: Bool, volume: Double) {
+        for instance in instances.values {
+            instance.syncAudio(muted: muted, volume: volume)
+        }
+    }
+
+    func flushAllProgress() {
+        for instance in instances.values {
+            instance.flushProgressNow()
+        }
+    }
+}

@@ -1,0 +1,91 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+    paths-ignore:
+      - "CineVault-iOS-Unsigned.ipa"
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    name: Build iOS 12+ Unsigned IPA
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select latest Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer || true
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Unsigned Archive (iOS 12.0+)
+        run: |
+          xcodebuild archive \
+            -project CineVault.xcodeproj \
+            -scheme CineVault \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/CineVault.xcarchive \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA at Repository Root
+        run: |
+          mkdir -p build/Payload
+          cp -R build/CineVault.xcarchive/Products/Applications/CineVault.app build/Payload/
+          cd build
+          zip -r -y ../CineVault-iOS-Unsigned.ipa Payload
+          cd ..
+          ls -lh CineVault-iOS-Unsigned.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CineVault-iOS-Unsigned-IPA
+          path: CineVault-iOS-Unsigned.ipa
+          retention-days: 90
+
+      - name: Commit Built IPA to Repository Root
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f CineVault-iOS-Unsigned.ipa
+          if ! git diff --cached --quiet; then
+            git commit -m "build: update CineVault-iOS-Unsigned.ipa [skip ci]"
+            git push
+          fi
+
+      - name: Create or Update GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'CineVault Latest Build (iOS 12+)' }}
+          files: CineVault-iOS-Unsigned.ipa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

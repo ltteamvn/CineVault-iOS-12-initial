@@ -1,0 +1,39 @@
+name: CineVault
+options:
+  bundleIdPrefix: com.lytran
+  deploymentTarget:
+    iOS: "12.0"
+  xcodeVersion: "16.0"
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "12.0"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+
+targets:
+  CineVault:
+    type: application
+    platform: iOS
+    deploymentTarget: "12.0"
+    sources:
+      - path: CineVault
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lytran.cinevault
+        PRODUCT_NAME: CineVault
+        IPHONEOS_DEPLOYMENT_TARGET: "12.0"
+        INFOPLIST_FILE: CineVault/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: "NO"
+        SUPPORTS_MACCATALYST: "NO"
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+    scheme:
+      testTargets: []
