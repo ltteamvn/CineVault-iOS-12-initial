@@ -8,7 +8,7 @@ extension Notification.Name {
 
 final class AppSettingsStore {
     static let shared = AppSettingsStore()
-    static let defaultOTP = "160520"
+    static let defaultOTP = "000000"
 
     private enum Keys {
         static let otpCode = "cv_otp_code_v1"

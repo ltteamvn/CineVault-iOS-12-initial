@@ -181,11 +181,11 @@ final class SettingsViewController: UIViewController {
 
     // MARK: - 2. OTP Section
     private func buildOTPSection() {
-        stack.addArrangedSubview(makeHeader("MẬT KHẨU OTP 6 CHỮ SỐ (MẶC ĐỊNH: 160520)"))
+        stack.addArrangedSubview(makeHeader("MẬT KHẨU OTP 6 CHỮ SỐ"))
         let card = makeCard()
         let vStack = makeCardStack(inside: card)
 
-        configureField(currentOTPField, placeholder: "OTP hiện tại (mặc định 160520)")
+        configureField(currentOTPField, placeholder: "OTP hiện tại")
         configureField(newOTPField, placeholder: "OTP mới (6 chữ số)")
         configureField(confirmOTPField, placeholder: "Xác nhận OTP mới")
         [currentOTPField, newOTPField, confirmOTPField].forEach {
@@ -195,11 +195,7 @@ final class SettingsViewController: UIViewController {
         }
 
         let changeBtn = makeActionButton(title: "Đổi mã OTP", bg: .cvCyan, fg: .black, target: self, action: #selector(changeOTPTapped))
-        let resetBtn = makeActionButton(title: "Đặt lại 160520", bg: UIColor.cvOrange.withAlphaComponent(0.22), fg: .cvOrange, target: self, action: #selector(resetOTPTapped))
-        let row = UIStackView(arrangedSubviews: [changeBtn, resetBtn])
-        row.spacing = 10
-        row.distribution = .fillEqually
-        vStack.addArrangedSubview(row)
+        vStack.addArrangedSubview(changeBtn)
 
         otpStatusLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
         otpStatusLabel.numberOfLines = 0
@@ -583,13 +579,6 @@ final class SettingsViewController: UIViewController {
             otpStatusLabel.text = "OTP hiện tại không đúng."
             otpStatusLabel.textColor = .cvRed
         }
-    }
-
-    @objc private func resetOTPTapped() {
-        store.resetDefaultOTP()
-        otpStatusLabel.text = "✓ Đã khôi phục OTP mặc định: 160520"
-        otpStatusLabel.textColor = .cvEmerald
-        otpStatusLabel.isHidden = false
     }
 
     @objc private func autoLockChanged() {

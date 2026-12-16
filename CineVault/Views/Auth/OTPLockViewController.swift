@@ -272,9 +272,6 @@ final class OTPLockViewController: UIViewController {
         if isError {
             statusLabel.text = "Mã OTP không chính xác"
             statusLabel.textColor = .cvRed
-        } else if store.otpCode == AppSettingsStore.defaultOTP {
-            statusLabel.text = "OTP mặc định: 160520"
-            statusLabel.textColor = UIColor.cvCyan.withAlphaComponent(0.75)
         } else {
             statusLabel.text = " "
         }

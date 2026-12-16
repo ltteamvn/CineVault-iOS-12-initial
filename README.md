@@ -8,7 +8,7 @@
 1. **Tương thích rộng từ iOS 12.0 đến iOS 18+**
    - Xây dựng hoàn toàn bằng **UIKit** thuần, kèm `LaunchScreen.storyboard` và đầy đủ bộ icon `AppIcon` cho cả iPhone/iPad đời cũ chạy **iOS 12**.
 2. **Đăng nhập mật khẩu OTP 6 chữ số**
-   - Mã OTP mặc định ban đầu: **`160520`** (có thể đổi hoặc khôi phục lại trong Cài đặt).
+   - Mã OTP được bảo mật (không hiển thị gợi ý ra giao diện); người dùng có thể đổi mã mới trong Cài đặt.
 3. **Proxy riêng trong ứng dụng (Không đổi VPN/Proxy toàn điện thoại)**
    - **iOS 17.0+**: Sử dụng `WKWebsiteDataStore.proxyConfigurations` (`ProxyConfiguration`) định tuyến trực tiếp trong WebKit.
    - **iOS 12.0 – 16.x**: Tự động dùng `LegacyProxySchemeHandler` (`WKURLSchemeHandler`) + `URLSessionConfiguration.connectionProxyDictionary` định tuyến qua Proxy tĩnh **IPv4** hoặc **IPv6** (HTTP/HTTPS, SOCKS5, hỗ trợ Username/Password).
