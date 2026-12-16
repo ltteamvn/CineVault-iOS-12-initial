@@ -1,4 +1,5 @@
 import UIKit
+import LocalAuthentication
 
 final class SettingsViewController: UIViewController {
     private let store = AppSettingsStore.shared
@@ -25,6 +26,7 @@ final class SettingsViewController: UIViewController {
     private let newOTPField = UITextField()
     private let confirmOTPField = UITextField()
     private let otpStatusLabel = UILabel()
+    private let biometricToggle = UISwitch()
     private let autoLockToggle = UISwitch()
 
     // Favorites stack
@@ -210,6 +212,26 @@ final class SettingsViewController: UIViewController {
         otpStatusLabel.numberOfLines = 0
         otpStatusLabel.isHidden = true
         vStack.addArrangedSubview(otpStatusLabel)
+
+        let bioCtx = LAContext()
+        var bioErr: NSError?
+        let bioAvail = bioCtx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &bioErr)
+        biometricToggle.isOn = store.isBiometricEnabled
+        biometricToggle.onTintColor = .cvEmerald
+        biometricToggle.isEnabled = bioAvail
+        biometricToggle.addTarget(self, action: #selector(biometricChanged), for: .valueChanged)
+
+        let bioLbl = UILabel()
+        if bioCtx.biometryType == .touchID {
+            bioLbl.text = "Mở khóa nhanh bằng Touch ID"
+        } else {
+            bioLbl.text = "Mở khóa nhanh bằng Khuôn mặt (Face ID)"
+        }
+        bioLbl.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        bioLbl.textColor = bioAvail ? .white : UIColor.white.withAlphaComponent(0.45)
+        let bioRow = UIStackView(arrangedSubviews: [bioLbl, biometricToggle])
+        bioRow.alignment = .center
+        vStack.addArrangedSubview(bioRow)
 
         autoLockToggle.isOn = store.autoLockOnBackground
         autoLockToggle.onTintColor = .cvCyan
@@ -613,6 +635,10 @@ final class SettingsViewController: UIViewController {
             otpStatusLabel.text = "OTP hiện tại không đúng."
             otpStatusLabel.textColor = .cvRed
         }
+    }
+
+    @objc private func biometricChanged() {
+        store.isBiometricEnabled = biometricToggle.isOn
     }
 
     @objc private func autoLockChanged() {

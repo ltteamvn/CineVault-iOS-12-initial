@@ -59,10 +59,20 @@ struct FavoriteSite: Identifiable, Codable, Equatable {
     var accentHex: String
 
     var normalizedURL: URL? {
-        let raw = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        var raw = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        raw = raw.replacingOccurrences(of: " ", with: "")
         guard !raw.isEmpty else { return nil }
-        if raw.lowercased().hasPrefix("http://") || raw.lowercased().hasPrefix("https://") {
-            return URL(string: raw)
+        let lower = raw.lowercased()
+        if lower.hasPrefix("http://") {
+            let rest = String(raw.dropFirst("http://".count))
+            return URL(string: "http://\(rest)")
+        }
+        if lower.hasPrefix("https://") {
+            let rest = String(raw.dropFirst("https://".count))
+            return URL(string: "https://\(rest)")
+        }
+        if !raw.contains(".") {
+            return URL(string: "https://\(raw).com")
         }
         return URL(string: "https://\(raw)")
     }

@@ -89,15 +89,24 @@ enum ProxyManager {
     }
 
     /// Creates a `WKWebsiteDataStore` with per-webview proxy applied on iOS 17.0+.
+    /// Uses `LocalProxyRelay` on `127.0.0.1` when active so WebKit avoids `kCFErrorDomainCFNetwork 310`
+    /// on authenticated HTTP/SOCKS5 proxies while keeping system network untouched.
     static func makeWebsiteDataStore(
         storeUUID: UUID,
         proxyEnabled: Bool,
         profile: ProxyProfile?
     ) -> WKWebsiteDataStore {
+        LocalProxyRelay.shared.configure(enabled: proxyEnabled, profile: profile)
         if #available(iOS 17.0, *) {
             let store = WKWebsiteDataStore(forIdentifier: storeUUID)
-            if proxyEnabled, let proxyConfig = buildProxyConfiguration(from: profile) {
-                store.proxyConfigurations = [proxyConfig]
+            if proxyEnabled, let profile = profile, profile.isValid {
+                if let localPort = LocalProxyRelay.shared.ensureRunning(),
+                   let nwPort = NWEndpoint.Port(rawValue: localPort) {
+                    let localEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host("127.0.0.1"), port: nwPort)
+                    store.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: localEndpoint, tlsOptions: nil)]
+                } else if let directConfig = buildProxyConfiguration(from: profile) {
+                    store.proxyConfigurations = [directConfig]
+                }
             } else {
                 store.proxyConfigurations = []
             }

@@ -62,7 +62,7 @@ final class FavoriteEditorViewController: UIViewController {
 
         configureField(titleField, placeholder: "Tên hiển thị (ví dụ: Rạp Phim Mỹ)")
         configureField(subtitleField, placeholder: "Mô tả ngắn (ví dụ: 4K • Phim bộ)")
-        configureField(urlField, placeholder: "https://example.com")
+        configureField(urlField, placeholder: "Nhập tên miền (ví dụ: example.com)")
         urlField.keyboardType = .URL
         urlField.autocapitalizationType = .none
         urlField.autocorrectionType = .no
@@ -71,7 +71,7 @@ final class FavoriteEditorViewController: UIViewController {
         stack.addArrangedSubview(titleField)
         stack.addArrangedSubview(subtitleField)
 
-        stack.addArrangedSubview(makeSectionLabel("ĐƯỜNG DẪN TRANG WEB (ẨN TRÊN TRANG CHỦ)"))
+        stack.addArrangedSubview(makeSectionLabel("TÊN MIỀN HOẶC LINK WEB (KHÔNG CẦN NHẬP HTTPS://)"))
         stack.addArrangedSubview(urlField)
 
         stack.addArrangedSubview(makeSectionLabel("BIỂU TƯỢNG"))

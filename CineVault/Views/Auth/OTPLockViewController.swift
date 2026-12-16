@@ -1,4 +1,5 @@
 import UIKit
+import LocalAuthentication
 
 final class OTPLockViewController: UIViewController {
     var onUnlocked: (() -> Void)?
@@ -8,7 +9,9 @@ final class OTPLockViewController: UIViewController {
     private var dotInners: [UIView] = []
     private let dotsStack = UIStackView()
     private let statusLabel = UILabel()
+    private let biometricBtn = UIButton(type: .system)
     private let store = AppSettingsStore.shared
+    private var hasAutoPromptedBiometric = false
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -24,6 +27,15 @@ final class OTPLockViewController: UIViewController {
         super.viewWillAppear(animated)
         enteredCode = ""
         refreshDots(isError: false)
+        updateBiometricButton()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if store.isBiometricEnabled && !hasAutoPromptedBiometric {
+            hasAutoPromptedBiometric = true
+            authenticateWithBiometrics()
+        }
     }
 
     private func setupBackgroundGradient() {
@@ -143,12 +155,22 @@ final class OTPLockViewController: UIViewController {
         zaloBtn.setTitleColor(.cvCyan, for: .normal)
         zaloBtn.addTarget(self, action: #selector(openZalo), for: .touchUpInside)
 
+        biometricBtn.translatesAutoresizingMaskIntoConstraints = false
+        biometricBtn.setTitle("Mở khóa bằng khuôn mặt", for: .normal)
+        biometricBtn.setTitleColor(.cvCyan, for: .normal)
+        biometricBtn.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .bold)
+        biometricBtn.backgroundColor = UIColor.cvCyan.withAlphaComponent(0.14)
+        biometricBtn.layer.cornerRadius = 15
+        biometricBtn.contentEdgeInsets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
+        biometricBtn.addTarget(self, action: #selector(biometricTapped), for: .touchUpInside)
+
         view.addSubview(logoContainer)
         view.addSubview(titleLabel)
         view.addSubview(subtitleLabel)
         view.addSubview(dotsStack)
         view.addSubview(statusLabel)
         view.addSubview(keypadStack)
+        view.addSubview(biometricBtn)
         view.addSubview(authorLabel)
         view.addSubview(zaloBtn)
 
@@ -170,14 +192,17 @@ final class OTPLockViewController: UIViewController {
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 6),
             subtitleLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
-            dotsStack.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 22),
+            dotsStack.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 20),
             dotsStack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
-            statusLabel.topAnchor.constraint(equalTo: dotsStack.bottomAnchor, constant: 10),
+            statusLabel.topAnchor.constraint(equalTo: dotsStack.bottomAnchor, constant: 8),
             statusLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
-            keypadStack.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 20),
+            keypadStack.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 16),
             keypadStack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+
+            biometricBtn.topAnchor.constraint(equalTo: keypadStack.bottomAnchor, constant: 12),
+            biometricBtn.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
             zaloBtn.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -10),
             zaloBtn.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -185,7 +210,7 @@ final class OTPLockViewController: UIViewController {
             authorLabel.bottomAnchor.constraint(equalTo: zaloBtn.topAnchor, constant: -2),
             authorLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
-            keypadStack.bottomAnchor.constraint(lessThanOrEqualTo: authorLabel.topAnchor, constant: -16)
+            biometricBtn.bottomAnchor.constraint(lessThanOrEqualTo: authorLabel.topAnchor, constant: -10)
         ])
     }
 
@@ -257,6 +282,46 @@ final class OTPLockViewController: UIViewController {
     @objc private func openZalo() {
         if let url = URL(string: "https://zalo.me/0398029854") {
             UIApplication.shared.open(url)
+        }
+    }
+
+    @objc private func biometricTapped() {
+        authenticateWithBiometrics()
+    }
+
+    private func updateBiometricButton() {
+        guard store.isBiometricEnabled else {
+            biometricBtn.isHidden = true
+            return
+        }
+        let ctx = LAContext()
+        var err: NSError?
+        let available = ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err)
+        biometricBtn.isHidden = !available
+        if ctx.biometryType == .touchID {
+            biometricBtn.setTitle("Mở khóa bằng Touch ID", for: .normal)
+        } else {
+            biometricBtn.setTitle("Mở khóa bằng Face ID", for: .normal)
+        }
+    }
+
+    private func authenticateWithBiometrics() {
+        let ctx = LAContext()
+        ctx.localizedCancelTitle = "Nhập OTP"
+        var authError: NSError?
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &authError) else {
+            return
+        }
+        ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Xác thực khuôn mặt để mở CineVault") { [weak self] success, _ in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if success {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    self.store.isUnlocked = true
+                    self.enteredCode = ""
+                    self.onUnlocked?()
+                }
+            }
         }
     }
 

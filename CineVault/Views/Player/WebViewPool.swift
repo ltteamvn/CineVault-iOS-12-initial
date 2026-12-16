@@ -89,7 +89,17 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
 
         setupKVO()
 
-        if let rawURL = URL(string: tab.currentURLString) {
+        let trimmedURL = tab.currentURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedStr: String
+        if trimmedURL.lowercased().hasPrefix("http://") || trimmedURL.lowercased().hasPrefix("https://") {
+            normalizedStr = trimmedURL
+        } else if trimmedURL.contains(".") {
+            normalizedStr = "https://\(trimmedURL)"
+        } else {
+            normalizedStr = "https://\(trimmedURL).com"
+        }
+
+        if let rawURL = URL(string: normalizedStr) {
             let finalURL = useLegacyScheme ? LegacyProxySchemeHandler.rewriteToCustomScheme(rawURL) : rawURL
             wv.load(URLRequest(url: finalURL))
         }
@@ -171,6 +181,23 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
             webView.load(URLRequest(url: url))
         }
         return nil
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let space = challenge.protectionSpace
+        if space.isProxy(),
+           store.isProxyEnabled,
+           let profile = store.activeProxyProfile,
+           !profile.username.isEmpty {
+            let cred = URLCredential(user: profile.username, password: profile.password, persistence: .forSession)
+            completionHandler(.useCredential, cred)
+            return
+        }
+        completionHandler(.performDefaultHandling, nil)
     }
 
     // MARK: - WKScriptMessageHandler

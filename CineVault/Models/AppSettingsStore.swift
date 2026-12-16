@@ -13,6 +13,7 @@ final class AppSettingsStore {
     private enum Keys {
         static let otpCode = "cv_otp_code_v1"
         static let autoLock = "cv_auto_lock_v1"
+        static let biometricUnlock = "cv_biometric_unlock_v1"
         static let isProxyEnabled = "cv_proxy_enabled_v1"
         static let proxyProfiles = "cv_proxy_profiles_v1"
         static let selectedProxyID = "cv_selected_proxy_id_v1"
@@ -32,6 +33,9 @@ final class AppSettingsStore {
     var otpCode: String
     var autoLockOnBackground: Bool {
         didSet { defaults.set(autoLockOnBackground, forKey: Keys.autoLock); notifyState() }
+    }
+    var isBiometricEnabled: Bool {
+        didSet { defaults.set(isBiometricEnabled, forKey: Keys.biometricUnlock); notifyState() }
     }
 
     var isProxyEnabled: Bool {
@@ -97,6 +101,7 @@ final class AppSettingsStore {
         let savedOTP = defaults.string(forKey: Keys.otpCode)
         self.otpCode = (savedOTP?.count == 6) ? savedOTP! : Self.defaultOTP
         self.autoLockOnBackground = defaults.bool(forKey: Keys.autoLock)
+        self.isBiometricEnabled = defaults.bool(forKey: Keys.biometricUnlock)
         self.isProxyEnabled = defaults.object(forKey: Keys.isProxyEnabled) as? Bool ?? false
 
         if let loadedProfiles: [ProxyProfile] = Self.loadJSON(from: defaults, key: Keys.proxyProfiles), !loadedProfiles.isEmpty {
@@ -158,6 +163,8 @@ final class AppSettingsStore {
             defaults.set(fresh.uuidString, forKey: Keys.dataStoreUUID)
             self.dataStoreUUID = fresh
         }
+
+        LocalProxyRelay.shared.configure(enabled: self.isProxyEnabled, profile: self.activeProxyProfile)
     }
 
     var activeProxyProfile: ProxyProfile? {
@@ -238,6 +245,7 @@ final class AppSettingsStore {
     }
 
     private func bumpDataStoreEpoch() {
+        LocalProxyRelay.shared.configure(enabled: isProxyEnabled, profile: activeProxyProfile)
         dataStoreEpoch &+= 1
         NotificationCenter.default.post(name: .cineVaultProxyConfigChanged, object: nil)
     }
