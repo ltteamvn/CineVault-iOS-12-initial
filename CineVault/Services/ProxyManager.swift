@@ -280,9 +280,9 @@ final class ProxyAuthSessionDelegate: NSObject, URLSessionDelegate, URLSessionTa
         _ session: URLSession,
         task: URLSessionTask,
         didReceive challenge: URLAuthenticationChallenge,
-        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
-        if challenge.protectionSpace.isProxy,
+        if challenge.protectionSpace.isProxy(),
            let profile = profile,
            !profile.username.isEmpty {
             let cred = URLCredential(user: profile.username, password: profile.password, persistence: .forSession)
