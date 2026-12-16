@@ -17,7 +17,12 @@ final class LegacyProxySchemeHandler: NSObject, WKURLSchemeHandler {
     init(profile: ProxyProfile?, enabled: Bool) {
         let delegate = ProxyAuthSessionDelegate(profile: profile)
         self.authDelegate = delegate
-        self.session = ProxyManager.makeProxiedURLSession(profile: profile, enabled: enabled, delegate: delegate)
+        self.session = ProxyManager.makeProxiedURLSession(
+            profile: profile,
+            enabled: enabled,
+            delegate: delegate,
+            preferRelayOnLegacy: true
+        )
         super.init()
     }
 

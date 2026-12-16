@@ -96,6 +96,7 @@ final class AppSettingsStore {
 
     var dataStoreUUID: UUID
     var dataStoreEpoch: Int = 0
+    var useLocalProxyRelay: Bool = true
 
     private init() {
         let savedOTP = defaults.string(forKey: Keys.otpCode)
@@ -183,7 +184,8 @@ final class AppSettingsStore {
         ProxyManager.makeWebsiteDataStore(
             storeUUID: dataStoreUUID,
             proxyEnabled: isProxyEnabled,
-            profile: activeProxyProfile
+            profile: activeProxyProfile,
+            useRelay: useLocalProxyRelay
         )
     }
 
@@ -244,7 +246,15 @@ final class AppSettingsStore {
         isProxyEnabled.toggle()
     }
 
+    func switchRelayFallbackAndReload() {
+        useLocalProxyRelay.toggle()
+        bumpDataStoreEpoch()
+    }
+
     private func bumpDataStoreEpoch() {
+        let freshUUID = UUID()
+        dataStoreUUID = freshUUID
+        defaults.set(freshUUID.uuidString, forKey: Keys.dataStoreUUID)
         LocalProxyRelay.shared.configure(enabled: isProxyEnabled, profile: activeProxyProfile)
         dataStoreEpoch &+= 1
         NotificationCenter.default.post(name: .cineVaultProxyConfigChanged, object: nil)

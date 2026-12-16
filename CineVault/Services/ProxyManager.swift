@@ -71,7 +71,8 @@ enum ProxyManager {
     static func makeProxiedURLSession(
         profile: ProxyProfile?,
         enabled: Bool,
-        delegate: URLSessionDelegate? = nil
+        delegate: URLSessionDelegate? = nil,
+        preferRelayOnLegacy: Bool = false
     ) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 15
@@ -79,6 +80,20 @@ enum ProxyManager {
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
 
         if enabled, let profile = profile, profile.isValid {
+            if preferRelayOnLegacy {
+                LocalProxyRelay.shared.configure(enabled: true, profile: profile)
+                if let localPort = LocalProxyRelay.shared.ensureRunning() {
+                    config.connectionProxyDictionary = [
+                        "HTTPEnable": 1,
+                        "HTTPProxy": "127.0.0.1",
+                        "HTTPPort": Int(localPort),
+                        "HTTPSEnable": 1,
+                        "HTTPSProxy": "127.0.0.1",
+                        "HTTPSPort": Int(localPort)
+                    ]
+                    return URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+                }
+            }
             if #available(iOS 17.0, *), let proxyConfig = buildProxyConfiguration(from: profile) {
                 config.proxyConfigurations = [proxyConfig]
             } else if let dict = buildConnectionProxyDictionary(from: profile) {
@@ -89,18 +104,18 @@ enum ProxyManager {
     }
 
     /// Creates a `WKWebsiteDataStore` with per-webview proxy applied on iOS 17.0+.
-    /// Uses `LocalProxyRelay` on `127.0.0.1` when active so WebKit avoids `kCFErrorDomainCFNetwork 310`
-    /// on authenticated HTTP/SOCKS5 proxies while keeping system network untouched.
     static func makeWebsiteDataStore(
         storeUUID: UUID,
         proxyEnabled: Bool,
-        profile: ProxyProfile?
+        profile: ProxyProfile?,
+        useRelay: Bool = true
     ) -> WKWebsiteDataStore {
         LocalProxyRelay.shared.configure(enabled: proxyEnabled, profile: profile)
         if #available(iOS 17.0, *) {
             let store = WKWebsiteDataStore(forIdentifier: storeUUID)
             if proxyEnabled, let profile = profile, profile.isValid {
-                if let localPort = LocalProxyRelay.shared.ensureRunning(),
+                if useRelay,
+                   let localPort = LocalProxyRelay.shared.ensureRunning(),
                    let nwPort = NWEndpoint.Port(rawValue: localPort) {
                     let localEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host("127.0.0.1"), port: nwPort)
                     store.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: localEndpoint, tlsOptions: nil)]

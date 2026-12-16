@@ -403,14 +403,16 @@ final class SettingsViewController: UIViewController {
         let protoIdx = max(0, min(proxyProtoSegment.selectedSegmentIndex, ProxyProtocolType.allCases.count - 1))
         let name = (proxyNameField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
+        let userFieldText = (proxyUserField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let passFieldText = proxyPassField.text ?? ""
         return ProxyProfile(
             id: asNew ? UUID() : (editingProxyID ?? store.selectedProxyID ?? UUID()),
             name: name.isEmpty ? "Proxy \(parsed.host)" : name,
             host: parsed.host,
             port: validPort,
             protocolType: ProxyProtocolType.allCases[protoIdx],
-            username: (proxyUserField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-            password: proxyPassField.text ?? ""
+            username: userFieldText.isEmpty ? (parsed.username ?? "") : userFieldText,
+            password: passFieldText.isEmpty ? (parsed.password ?? "") : passFieldText
         )
     }
 

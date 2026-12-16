@@ -27,6 +27,7 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     private let store = AppSettingsStore.shared
     private var observations: [NSKeyValueObservation] = []
     private var legacySchemeHandler: LegacyProxySchemeHandler?
+    private static var retriedFallbackTabs: Set<UUID> = []
 
     init(tab: BrowserTab, epoch: Int) {
         self.tabID = tab.id
@@ -145,6 +146,7 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Self.retriedFallbackTabs.remove(tabID)
         isLoading = false
         syncAudio(muted: store.isMuted, volume: store.customVolume)
         store.updateTabState(
@@ -160,15 +162,28 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         let nsErr = error as NSError
         if nsErr.code == NSURLErrorCancelled { return }
-        isLoading = false
-        errorMessage = error.localizedDescription
+        handleNetworkFailure(nsErr)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let nsErr = error as NSError
         if nsErr.code == NSURLErrorCancelled { return }
+        handleNetworkFailure(nsErr)
+    }
+
+    private func handleNetworkFailure(_ nsErr: NSError) {
+        if nsErr.code == 310,
+           store.isProxyEnabled,
+           !Self.retriedFallbackTabs.contains(tabID) {
+            Self.retriedFallbackTabs.insert(tabID)
+            store.switchRelayFallbackAndReload()
+            return
+        }
+        Self.retriedFallbackTabs.remove(tabID)
         isLoading = false
-        errorMessage = error.localizedDescription
+        let diag = LocalProxyRelay.shared.lastDiagnostic
+        let mode = store.useLocalProxyRelay ? "Relay" : "Direct"
+        errorMessage = "\(nsErr.localizedDescription)\n[\(mode) • iOS \(UIDevice.current.systemVersion) • \(diag)]"
     }
 
     func webView(
