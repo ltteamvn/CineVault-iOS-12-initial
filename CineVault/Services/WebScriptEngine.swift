@@ -16,6 +16,124 @@ enum WebScriptEngine {
                 volume: \(clampedVol)
             };
 
+            // iOS 12-16 Custom Proxy Scheme (cvhttp/cvhttps) Runtime Compatibility Layer:
+            // Polyfills document.cookie + rewrites dynamic fetch/XHR/image/script URLs cleanly without breaking JS syntax.
+            var proto = (window.location && window.location.protocol || '').toLowerCase();
+            if (proto === 'cvhttps:' || proto === 'cvhttp:') {
+                var defaultCustomScheme = proto;
+                function mapProxyURL(u) {
+                    if (typeof u !== 'string') return u;
+                    var t = u.trim();
+                    if (t.indexOf('https://') === 0) return 'cvhttps://' + t.slice(8);
+                    if (t.indexOf('http://') === 0) return 'cvhttp://' + t.slice(7);
+                    if (t.indexOf('//') === 0) return defaultCustomScheme + t;
+                    return u;
+                }
+
+                // 1. Persistent document.cookie polyfill backed by localStorage
+                try {
+                    var cookieKey = '__cv_cookies_' + (window.location.hostname || 'default');
+                    function readJar() {
+                        try { return JSON.parse(localStorage.getItem(cookieKey) || '{}'); } catch(e) { return {}; }
+                    }
+                    function writeJar(jar) {
+                        try { localStorage.setItem(cookieKey, JSON.stringify(jar)); } catch(e) {}
+                    }
+                    Object.defineProperty(document, 'cookie', {
+                        configurable: true,
+                        get: function() {
+                            var jar = readJar();
+                            var out = [];
+                            for (var k in jar) {
+                                if (Object.prototype.hasOwnProperty.call(jar, k)) {
+                                    out.push(k + '=' + jar[k]);
+                                }
+                            }
+                            return out.join('; ');
+                        },
+                        set: function(val) {
+                            if (typeof val !== 'string') return;
+                            var first = val.split(';')[0] || '';
+                            var eq = first.indexOf('=');
+                            if (eq > 0) {
+                                var name = first.slice(0, eq).trim();
+                                var value = first.slice(eq + 1).trim();
+                                var jar = readJar();
+                                if (val.toLowerCase().indexOf('max-age=0') !== -1 || val.toLowerCase().indexOf('expires=thu, 01 jan 1970') !== -1) {
+                                    delete jar[name];
+                                } else {
+                                    jar[name] = value;
+                                }
+                                writeJar(jar);
+                            }
+                        }
+                    });
+                } catch(e) {}
+
+                // 2. Hook fetch()
+                if (window.fetch) {
+                    var origFetch = window.fetch;
+                    window.fetch = function(input, init) {
+                        try {
+                            if (typeof input === 'string') {
+                                input = mapProxyURL(input);
+                            } else if (input && typeof input.url === 'string') {
+                                var mapped = mapProxyURL(input.url);
+                                if (mapped !== input.url) {
+                                    input = new Request(mapped, input);
+                                }
+                            }
+                        } catch(e) {}
+                        return origFetch.call(this, input, init);
+                    };
+                }
+
+                // 3. Hook XMLHttpRequest.open()
+                if (window.XMLHttpRequest && XMLHttpRequest.prototype.open) {
+                    var origXHROpen = XMLHttpRequest.prototype.open;
+                    XMLHttpRequest.prototype.open = function(method, url) {
+                        var args = Array.prototype.slice.call(arguments);
+                        if (typeof url === 'string') {
+                            args[1] = mapProxyURL(url);
+                        }
+                        return origXHROpen.apply(this, args);
+                    };
+                }
+
+                // 4. Hook Element.setAttribute & src/href properties for lazy thumbnails & dynamic scripts
+                try {
+                    var origSetAttr = Element.prototype.setAttribute;
+                    Element.prototype.setAttribute = function(name, value) {
+                        if (typeof name === 'string' && typeof value === 'string') {
+                            var ln = name.toLowerCase();
+                            if (ln === 'src' || ln === 'href' || ln === 'poster' || ln === 'data-src' || ln === 'data-original' || ln === 'action') {
+                                value = mapProxyURL(value);
+                            }
+                        }
+                        return origSetAttr.call(this, name, value);
+                    };
+
+                    function hookProp(ctor, prop) {
+                        if (!ctor || !ctor.prototype) return;
+                        var desc = Object.getOwnPropertyDescriptor(ctor.prototype, prop);
+                        if (desc && desc.set && desc.get) {
+                            Object.defineProperty(ctor.prototype, prop, {
+                                configurable: true,
+                                enumerable: desc.enumerable,
+                                get: function() { return desc.get.call(this); },
+                                set: function(v) { return desc.set.call(this, mapProxyURL(v)); }
+                            });
+                        }
+                    }
+                    hookProp(HTMLImageElement, 'src');
+                    hookProp(HTMLScriptElement, 'src');
+                    hookProp(HTMLMediaElement, 'src');
+                    hookProp(HTMLSourceElement, 'src');
+                    hookProp(HTMLIFrameElement, 'src');
+                    hookProp(HTMLLinkElement, 'href');
+                } catch(e) {}
+            }
+
             // Prevent intrusive popups/redirects from opening external browser windows
             var origOpen = window.open;
             window.open = function(url) {

@@ -49,7 +49,11 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
         let useLegacyScheme = ProxyManager.usesLegacySchemeProxy && store.isProxyEnabled && (store.activeProxyProfile?.isValid ?? false)
         var legacyHandlerRef: LegacyProxySchemeHandler?
         if useLegacyScheme {
-            let handler = LegacyProxySchemeHandler(profile: store.activeProxyProfile, enabled: store.isProxyEnabled)
+            let handler = LegacyProxySchemeHandler(
+                profile: store.activeProxyProfile,
+                enabled: store.isProxyEnabled,
+                useRelay: store.useLocalProxyRelay
+            )
             config.setURLSchemeHandler(handler, forURLScheme: LegacyProxySchemeHandler.httpScheme)
             config.setURLSchemeHandler(handler, forURLScheme: LegacyProxySchemeHandler.httpsScheme)
             legacyHandlerRef = handler
@@ -184,6 +188,26 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
         let diag = LocalProxyRelay.shared.lastDiagnostic
         let mode = store.useLocalProxyRelay ? "Relay" : "Direct"
         errorMessage = "\(nsErr.localizedDescription)\n[\(mode) • iOS \(UIDevice.current.systemVersion) • \(diag)]"
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        if ProxyManager.usesLegacySchemeProxy,
+           store.isProxyEnabled,
+           (store.activeProxyProfile?.isValid ?? false),
+           (navigationAction.targetFrame?.isMainFrame ?? true),
+           let url = navigationAction.request.url,
+           let scheme = url.scheme?.lowercased(),
+           (scheme == "http" || scheme == "https") {
+            let rewritten = LegacyProxySchemeHandler.rewriteToCustomScheme(url)
+            decisionHandler(.cancel)
+            webView.load(URLRequest(url: rewritten))
+            return
+        }
+        decisionHandler(.allow)
     }
 
     func webView(

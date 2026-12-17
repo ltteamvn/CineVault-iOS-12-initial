@@ -418,18 +418,21 @@ final class LocalProxyRelay {
             let r = Darwin.poll(&pfds, 2, 60000)
             if r <= 0 { break }
 
+            var dataMoved = false
             if (pfds[0].revents & Int16(POLLIN)) != 0 {
                 let n = Darwin.recv(fdA, &buf, buf.count, 0)
                 if n <= 0 { break }
                 if !sendAll(fdB, Data(buf[0..<n])) { break }
+                dataMoved = true
             }
             if (pfds[1].revents & Int16(POLLIN)) != 0 {
                 let n = Darwin.recv(fdB, &buf, buf.count, 0)
                 if n <= 0 { break }
                 if !sendAll(fdA, Data(buf[0..<n])) { break }
+                dataMoved = true
             }
-            if (pfds[0].revents & Int16(POLLERR | POLLHUP | POLLNVAL)) != 0 ||
-               (pfds[1].revents & Int16(POLLERR | POLLHUP | POLLNVAL)) != 0 {
+            if !dataMoved && ((pfds[0].revents & Int16(POLLERR | POLLHUP | POLLNVAL)) != 0 ||
+                              (pfds[1].revents & Int16(POLLERR | POLLHUP | POLLNVAL)) != 0) {
                 break
             }
         }

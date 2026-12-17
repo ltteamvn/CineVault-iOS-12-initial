@@ -74,10 +74,13 @@ enum ProxyManager {
         delegate: URLSessionDelegate? = nil,
         preferRelayOnLegacy: Bool = false
     ) -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
+        let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 25
+        config.timeoutIntervalForResource = 30
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpShouldSetCookies = true
+        config.httpCookieAcceptPolicy = .always
+        config.httpCookieStorage = HTTPCookieStorage.shared
 
         if enabled, let profile = profile, profile.isValid {
             if preferRelayOnLegacy {
@@ -372,6 +375,32 @@ final class ProxyAuthSessionDelegate: NSObject, URLSessionDelegate, URLSessionTa
 
     init(profile: ProxyProfile?) {
         self.profile = profile
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        if let url = response.url,
+           let headers = response.allHeaderFields as? [String: String] {
+            let cookies = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url)
+            for cookie in cookies {
+                HTTPCookieStorage.shared.setCookie(cookie)
+            }
+        }
+        var nextReq = request
+        if let nextURL = nextReq.url,
+           let stored = HTTPCookieStorage.shared.cookies(for: nextURL),
+           !stored.isEmpty {
+            let cookieFields = HTTPCookie.requestHeaderFields(with: stored)
+            for (k, v) in cookieFields {
+                nextReq.setValue(v, forHTTPHeaderField: k)
+            }
+        }
+        completionHandler(nextReq)
     }
 
     func urlSession(
