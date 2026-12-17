@@ -17,6 +17,8 @@ final class CinemaPlayerViewController: UIViewController {
     private let skeletonStatusLabel = UILabel()
 
     private let titleLabel = UILabel()
+    private let searchBtn = UIButton(type: .system)
+    private let saveFavBtn = UIButton(type: .system)
     private let proxyPillBtn = UIButton(type: .system)
     private let tabsBtn = UIButton(type: .system)
     private let orientSegment = UISegmentedControl(items: OrientationMode.allCases.map { $0.rawValue })
@@ -185,18 +187,30 @@ final class CinemaPlayerViewController: UIViewController {
         homeBtn.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
         homeBtn.backgroundColor = UIColor.white.withAlphaComponent(0.1)
         homeBtn.layer.cornerRadius = 15
-        homeBtn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 10, bottom: 6, right: 12)
+        homeBtn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 8, bottom: 6, right: 10)
         homeBtn.addTarget(self, action: #selector(homeTapped), for: .touchUpInside)
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+        titleLabel.font = UIFont.systemFont(ofSize: 13, weight: .bold)
         titleLabel.textColor = .white
+
+        searchBtn.translatesAutoresizingMaskIntoConstraints = false
+        searchBtn.setImage(IconHelper.icon("magnifyingglass", pointSize: 12, color: .white), for: .normal)
+        searchBtn.backgroundColor = UIColor.white.withAlphaComponent(0.1)
+        searchBtn.layer.cornerRadius = 14
+        searchBtn.addTarget(self, action: #selector(searchInPlayerTapped), for: .touchUpInside)
+
+        saveFavBtn.translatesAutoresizingMaskIntoConstraints = false
+        saveFavBtn.setImage(IconHelper.icon("star", pointSize: 12, color: .cvCyan), for: .normal)
+        saveFavBtn.backgroundColor = UIColor.cvCyan.withAlphaComponent(0.15)
+        saveFavBtn.layer.cornerRadius = 14
+        saveFavBtn.addTarget(self, action: #selector(saveFavoriteTapped), for: .touchUpInside)
 
         proxyPillBtn.translatesAutoresizingMaskIntoConstraints = false
         proxyPillBtn.titleLabel?.font = UIFont.systemFont(ofSize: 11, weight: .bold)
         proxyPillBtn.backgroundColor = UIColor.white.withAlphaComponent(0.1)
         proxyPillBtn.layer.cornerRadius = 13
-        proxyPillBtn.contentEdgeInsets = UIEdgeInsets(top: 5, left: 9, bottom: 5, right: 9)
+        proxyPillBtn.contentEdgeInsets = UIEdgeInsets(top: 5, left: 8, bottom: 5, right: 8)
         proxyPillBtn.addTarget(self, action: #selector(toggleProxyTapped), for: .touchUpInside)
 
         tabsBtn.translatesAutoresizingMaskIntoConstraints = false
@@ -221,6 +235,8 @@ final class CinemaPlayerViewController: UIViewController {
 
         topBar.addSubview(homeBtn)
         topBar.addSubview(titleLabel)
+        topBar.addSubview(searchBtn)
+        topBar.addSubview(saveFavBtn)
         topBar.addSubview(proxyPillBtn)
         topBar.addSubview(tabsBtn)
         topBar.addSubview(closeTabBtn)
@@ -341,19 +357,29 @@ final class CinemaPlayerViewController: UIViewController {
             homeBtn.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 10),
 
             titleLabel.centerYAnchor.constraint(equalTo: homeBtn.centerYAnchor),
-            titleLabel.leadingAnchor.constraint(equalTo: homeBtn.trailingAnchor, constant: 8),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: proxyPillBtn.leadingAnchor, constant: -6),
+            titleLabel.leadingAnchor.constraint(equalTo: homeBtn.trailingAnchor, constant: 6),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: searchBtn.leadingAnchor, constant: -6),
 
             closeTabBtn.centerYAnchor.constraint(equalTo: homeBtn.centerYAnchor),
-            closeTabBtn.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -10),
+            closeTabBtn.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -8),
             closeTabBtn.widthAnchor.constraint(equalToConstant: 28),
             closeTabBtn.heightAnchor.constraint(equalToConstant: 28),
 
             tabsBtn.centerYAnchor.constraint(equalTo: homeBtn.centerYAnchor),
-            tabsBtn.trailingAnchor.constraint(equalTo: closeTabBtn.leadingAnchor, constant: -6),
+            tabsBtn.trailingAnchor.constraint(equalTo: closeTabBtn.leadingAnchor, constant: -5),
 
             proxyPillBtn.centerYAnchor.constraint(equalTo: homeBtn.centerYAnchor),
-            proxyPillBtn.trailingAnchor.constraint(equalTo: tabsBtn.leadingAnchor, constant: -6),
+            proxyPillBtn.trailingAnchor.constraint(equalTo: tabsBtn.leadingAnchor, constant: -5),
+
+            saveFavBtn.centerYAnchor.constraint(equalTo: homeBtn.centerYAnchor),
+            saveFavBtn.trailingAnchor.constraint(equalTo: proxyPillBtn.leadingAnchor, constant: -5),
+            saveFavBtn.widthAnchor.constraint(equalToConstant: 28),
+            saveFavBtn.heightAnchor.constraint(equalToConstant: 28),
+
+            searchBtn.centerYAnchor.constraint(equalTo: homeBtn.centerYAnchor),
+            searchBtn.trailingAnchor.constraint(equalTo: saveFavBtn.leadingAnchor, constant: -5),
+            searchBtn.widthAnchor.constraint(equalToConstant: 28),
+            searchBtn.heightAnchor.constraint(equalToConstant: 28),
 
             progressBar.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
             progressBar.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
@@ -462,7 +488,7 @@ final class CinemaPlayerViewController: UIViewController {
 
     private func refreshControls() {
         let proxyOn = store.isProxyEnabled && (store.activeProxyProfile?.isValid ?? false)
-        proxyPillBtn.setTitle(proxyOn ? "● Proxy ON" : "● Proxy OFF", for: .normal)
+        proxyPillBtn.setTitle(proxyOn ? "● ON" : "● OFF", for: .normal)
         proxyPillBtn.setTitleColor(proxyOn ? .cvEmerald : .cvOrange, for: .normal)
 
         tabsBtn.setTitle(" \(store.openTabs.count)", for: .normal)
@@ -484,6 +510,9 @@ final class CinemaPlayerViewController: UIViewController {
     }
 
     private func syncUI(with instance: TabWebInstance) {
+        if let updatedTitle = store.activeTab?.title {
+            titleLabel.text = updatedTitle
+        }
         let showSkeleton = instance.isLoading && instance.estimatedProgress < 0.82
         skeletonOverlay.isHidden = !showSkeleton
         progressBar.isHidden = !instance.isLoading
@@ -518,6 +547,47 @@ final class CinemaPlayerViewController: UIViewController {
         currentInstance?.flushProgressNow()
         store.toggleProxyEnabled()
         refreshControls()
+    }
+
+    @objc private func searchInPlayerTapped() {
+        let alert = UIAlertController(
+            title: "Tìm Google hoặc nhập tên miền",
+            message: "Nhập từ khóa cần tìm hoặc tên trang web:",
+            preferredStyle: .alert
+        )
+        alert.addTextField { tf in
+            tf.placeholder = "Ví dụ: phim mới 2026 hoặc example.com"
+            tf.autocapitalizationType = .none
+            tf.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Hủy", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Tìm ngay", style: .default) { [weak self] _ in
+            guard let text = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty else { return }
+            self?.currentInstance?.loadURLString(text)
+        })
+        present(alert, animated: true)
+    }
+
+    @objc private func saveFavoriteTapped() {
+        guard let tab = store.activeTab else { return }
+        let alert = UIAlertController(
+            title: "Lưu vào Mục ưa thích",
+            message: "Đặt tên ngắn cho lối tắt này trên trang chủ:",
+            preferredStyle: .alert
+        )
+        alert.addTextField { tf in
+            tf.text = tab.title
+            tf.placeholder = "Tên hiển thị trên trang chủ"
+        }
+        alert.addAction(UIAlertAction(title: "Hủy", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Lưu lại", style: .default) { [weak self] _ in
+            let name = alert.textFields?.first?.text ?? tab.title
+            self?.store.saveTabAsFavorite(tabID: tab.id, customTitle: name)
+            self?.refreshControls()
+            self?.showToast("Đã lưu \"\(name)\" vào Mục ưa thích")
+        })
+        present(alert, animated: true)
     }
 
     @objc private func openTabsTapped() {

@@ -165,14 +165,30 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         let nsErr = error as NSError
-        if nsErr.code == NSURLErrorCancelled { return }
+        if shouldIgnoreNavigationError(nsErr) {
+            isLoading = false
+            return
+        }
         handleNetworkFailure(nsErr)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let nsErr = error as NSError
-        if nsErr.code == NSURLErrorCancelled { return }
+        if shouldIgnoreNavigationError(nsErr) {
+            isLoading = false
+            return
+        }
         handleNetworkFailure(nsErr)
+    }
+
+    private func shouldIgnoreNavigationError(_ nsErr: NSError) -> Bool {
+        if nsErr.code == NSURLErrorCancelled { return true }
+        // WebKitErrorDomain 204 = "Plug-in handled load" (AVPlayer/media took over stream)
+        // WebKitErrorDomain 102 = "Frame load interrupted by policy change"
+        if nsErr.domain == "WebKitErrorDomain" && (nsErr.code == 204 || nsErr.code == 102) {
+            return true
+        }
+        return false
     }
 
     private func handleNetworkFailure(_ nsErr: NSError) {
@@ -208,6 +224,24 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
             return
         }
         decisionHandler(.allow)
+    }
+
+    func loadURLString(_ urlString: String) {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let normalized: String
+        if trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://") {
+            normalized = trimmed
+        } else if !trimmed.contains(" "), trimmed.contains(".") {
+            normalized = "https://\(trimmed)"
+        } else {
+            let q = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
+            normalized = "https://www.google.com/search?q=\(q)"
+        }
+        guard let rawURL = URL(string: normalized) else { return }
+        let useLegacy = ProxyManager.usesLegacySchemeProxy && store.isProxyEnabled && (store.activeProxyProfile?.isValid ?? false)
+        let finalURL = useLegacy ? LegacyProxySchemeHandler.rewriteToCustomScheme(rawURL) : rawURL
+        webView.load(URLRequest(url: finalURL))
     }
 
     func webView(

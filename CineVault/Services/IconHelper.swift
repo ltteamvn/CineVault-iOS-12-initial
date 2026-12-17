@@ -95,6 +95,15 @@ enum IconHelper {
             } else if name.contains("arrow.clockwise") {
                 let arc = UIBezierPath(arcCenter: CGPoint(x: rect.midX, y: rect.midY), radius: rect.width * 0.36, startAngle: 0.2, endAngle: .pi * 1.8, clockwise: true)
                 arc.stroke()
+            } else if name.contains("magnifyingglass") {
+                let circleRect = CGRect(x: rect.minX + 1, y: rect.minY + 1, width: rect.width * 0.68, height: rect.height * 0.68)
+                UIBezierPath(ovalIn: circleRect).stroke()
+                cg.move(to: CGPoint(x: circleRect.maxX - 1, y: circleRect.maxY - 1))
+                cg.addLine(to: CGPoint(x: rect.maxX - 1, y: rect.maxY - 1))
+                cg.strokePath()
+            } else if name.contains("star") {
+                let box = UIBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), cornerRadius: 4)
+                box.stroke()
             } else if name.contains("square.on.square") {
                 UIBezierPath(roundedRect: CGRect(x: rect.minX + 4, y: rect.minY + 1, width: rect.width - 6, height: rect.height - 6), cornerRadius: 2).stroke()
                 UIBezierPath(roundedRect: CGRect(x: rect.minX + 1, y: rect.minY + 4, width: rect.width - 6, height: rect.height - 6), cornerRadius: 2).stroke()

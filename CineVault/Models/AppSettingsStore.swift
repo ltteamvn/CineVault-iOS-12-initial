@@ -296,6 +296,56 @@ final class AppSettingsStore {
         return newTab
     }
 
+    func openSearchOrDomain(_ queryOrDomain: String) -> BrowserTab {
+        let trimmed = queryOrDomain.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        let isURL = lower.hasPrefix("http://") || lower.hasPrefix("https://") || (!trimmed.contains(" ") && trimmed.contains("."))
+
+        let targetURL: String
+        let initialTitle: String
+        if isURL {
+            targetURL = (lower.hasPrefix("http://") || lower.hasPrefix("https://")) ? trimmed : "https://\(trimmed)"
+            initialTitle = URL(string: targetURL)?.host ?? trimmed
+        } else {
+            let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
+            targetURL = "https://www.google.com/search?q=\(encoded)"
+            initialTitle = trimmed.isEmpty ? "Google" : "Tìm: \(trimmed)"
+        }
+
+        let newTab = BrowserTab(
+            shortcutID: nil,
+            title: initialTitle,
+            currentURLString: targetURL,
+            accentHex: "#0EA5E9",
+            iconSymbol: isURL ? "globe.americas.fill" : "magnifyingglass"
+        )
+        openTabs.insert(newTab, at: 0)
+        activeTabID = newTab.id
+        flushPersistence()
+        return newTab
+    }
+
+    func saveTabAsFavorite(tabID: UUID, customTitle: String) {
+        guard let idx = openTabs.firstIndex(where: { $0.id == tabID }) else { return }
+        let tab = openTabs[idx]
+        let cleanTitle = customTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalTitle = cleanTitle.isEmpty ? tab.title : cleanTitle
+
+        let site = FavoriteSite(
+            title: finalTitle,
+            subtitle: "Đã lưu từ tìm kiếm",
+            urlString: tab.currentURLString,
+            iconSymbol: "star.circle.fill",
+            accentHex: "#0EA5E9"
+        )
+        addOrUpdateFavorite(site)
+        openTabs[idx].shortcutID = site.id
+        openTabs[idx].title = finalTitle
+        openTabs[idx].iconSymbol = "star.circle.fill"
+        flushPersistence()
+        notifyState()
+    }
+
     func selectTab(_ id: UUID) {
         guard let idx = openTabs.firstIndex(where: { $0.id == id }) else { return }
         openTabs[idx].lastActiveAt = Date()
@@ -354,6 +404,11 @@ final class AppSettingsStore {
         if let url = url, !url.isEmpty, url != "about:blank" {
             let restored = url.hasPrefix("cvhttp") ? LegacyProxySchemeHandler.restoreOriginalScheme(URL(string: url) ?? URL(fileURLWithPath: "")).absoluteString : url
             openTabs[idx].currentURLString = restored
+        }
+        if openTabs[idx].shortcutID == nil,
+           let pt = pageTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !pt.isEmpty {
+            openTabs[idx].title = String(pt.prefix(40))
         }
         if let time = videoTime, time.isFinite, time >= 0 {
             openTabs[idx].lastVideoTime = time

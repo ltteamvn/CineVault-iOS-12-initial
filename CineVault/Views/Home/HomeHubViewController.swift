@@ -1,6 +1,6 @@
 import UIKit
 
-final class HomeHubViewController: UIViewController {
+final class HomeHubViewController: UIViewController, UITextFieldDelegate {
     var onOpenPlayer: (() -> Void)?
 
     private let store = AppSettingsStore.shared
@@ -8,6 +8,7 @@ final class HomeHubViewController: UIViewController {
 
     private let scrollView = UIScrollView()
     private let mainStack = UIStackView()
+    private let searchField = UITextField()
 
     // Header & Proxy Card
     private let tabsHeaderBtn = UIButton(type: .system)
@@ -87,7 +88,12 @@ final class HomeHubViewController: UIViewController {
             mainStack.widthAnchor.constraint(equalTo: scrollView.widthAnchor, constant: -36)
         ])
 
+        let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
+        tap.cancelsTouchesInView = false
+        view.addGestureRecognizer(tap)
+
         buildHeader()
+        buildGoogleSearchBar()
         buildProxyCard()
         buildContinueWatchingCard()
         buildOpenTabsStrip()
@@ -147,6 +153,59 @@ final class HomeHubViewController: UIViewController {
         row.spacing = 8
         row.alignment = .center
         mainStack.addArrangedSubview(row)
+    }
+
+    private func buildGoogleSearchBar() {
+        let container = UIView()
+        container.backgroundColor = .cvCard
+        container.layer.cornerRadius = 16
+        container.layer.borderWidth = 1
+        container.layer.borderColor = UIColor.cvCyan.withAlphaComponent(0.28).cgColor
+
+        let iconView = UIImageView(image: IconHelper.icon("magnifyingglass", pointSize: 16, color: .cvCyan))
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconView.contentMode = .scaleAspectFit
+        iconView.widthAnchor.constraint(equalToConstant: 20).isActive = true
+        iconView.heightAnchor.constraint(equalToConstant: 20).isActive = true
+
+        searchField.translatesAutoresizingMaskIntoConstraints = false
+        searchField.textColor = .white
+        searchField.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        searchField.returnKeyType = .search
+        searchField.autocapitalizationType = .none
+        searchField.autocorrectionType = .no
+        searchField.clearButtonMode = .whileEditing
+        searchField.delegate = self
+        searchField.attributedPlaceholder = NSAttributedString(
+            string: "Tìm trên Google hoặc nhập tên miền...",
+            attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.45)]
+        )
+
+        let goBtn = UIButton(type: .system)
+        goBtn.translatesAutoresizingMaskIntoConstraints = false
+        goBtn.setTitle("Tìm", for: .normal)
+        goBtn.setTitleColor(.black, for: .normal)
+        goBtn.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .bold)
+        goBtn.backgroundColor = .cvCyan
+        goBtn.layer.cornerRadius = 11
+        goBtn.contentEdgeInsets = UIEdgeInsets(top: 7, left: 14, bottom: 7, right: 14)
+        goBtn.addTarget(self, action: #selector(searchSubmitted), for: .touchUpInside)
+
+        let row = UIStackView(arrangedSubviews: [iconView, searchField, goBtn])
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.spacing = 10
+        row.alignment = .center
+        container.addSubview(row)
+
+        NSLayoutConstraint.activate([
+            container.heightAnchor.constraint(equalToConstant: 48),
+            row.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
+            row.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6),
+            row.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            row.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8)
+        ])
+
+        mainStack.addArrangedSubview(container)
     }
 
     private func buildProxyCard() {
@@ -583,6 +642,24 @@ final class HomeHubViewController: UIViewController {
 
     @objc private func lockTapped() {
         store.lockApp()
+    }
+
+    @objc private func dismissKeyboard() {
+        view.endEditing(true)
+    }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        searchSubmitted()
+        return true
+    }
+
+    @objc private func searchSubmitted() {
+        let raw = (searchField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return }
+        view.endEditing(true)
+        searchField.text = ""
+        _ = store.openSearchOrDomain(raw)
+        onOpenPlayer?()
     }
 
     @objc private func openZaloTapped() {
