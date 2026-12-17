@@ -235,8 +235,7 @@ final class TabWebInstance: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
         } else if !trimmed.contains(" "), trimmed.contains(".") {
             normalized = "https://\(trimmed)"
         } else {
-            let q = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
-            normalized = "https://www.google.com/search?q=\(q)"
+            normalized = store.searchEngine.buildSearchURL(query: trimmed)
         }
         guard let rawURL = URL(string: normalized) else { return }
         let useLegacy = ProxyManager.usesLegacySchemeProxy && store.isProxyEnabled && (store.activeProxyProfile?.isValid ?? false)

@@ -9,6 +9,7 @@ final class HomeHubViewController: UIViewController, UITextFieldDelegate {
     private let scrollView = UIScrollView()
     private let mainStack = UIStackView()
     private let searchField = UITextField()
+    private let searchEngineSegment = UISegmentedControl(items: SearchEngineType.allCases.map { $0.rawValue })
 
     // Header & Proxy Card
     private let tabsHeaderBtn = UIButton(type: .system)
@@ -177,7 +178,7 @@ final class HomeHubViewController: UIViewController, UITextFieldDelegate {
         searchField.clearButtonMode = .whileEditing
         searchField.delegate = self
         searchField.attributedPlaceholder = NSAttributedString(
-            string: "Tìm trên Google hoặc nhập tên miền...",
+            string: "Tìm kiếm web hoặc nhập tên miền...",
             attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.45)]
         )
 
@@ -206,6 +207,25 @@ final class HomeHubViewController: UIViewController, UITextFieldDelegate {
         ])
 
         mainStack.addArrangedSubview(container)
+
+        if #available(iOS 13.0, *) {
+            searchEngineSegment.selectedSegmentTintColor = .cvCyan
+        } else {
+            searchEngineSegment.tintColor = .cvCyan
+        }
+        searchEngineSegment.backgroundColor = .cvCard
+        searchEngineSegment.setTitleTextAttributes([.foregroundColor: UIColor.white.withAlphaComponent(0.75), .font: UIFont.systemFont(ofSize: 11, weight: .semibold)], for: .normal)
+        searchEngineSegment.setTitleTextAttributes([.foregroundColor: UIColor.black, .font: UIFont.systemFont(ofSize: 11, weight: .bold)], for: .selected)
+        searchEngineSegment.selectedSegmentIndex = SearchEngineType.allCases.firstIndex(of: store.searchEngine) ?? 0
+        searchEngineSegment.addTarget(self, action: #selector(searchEngineChanged), for: .valueChanged)
+        mainStack.addArrangedSubview(searchEngineSegment)
+    }
+
+    @objc private func searchEngineChanged() {
+        let idx = searchEngineSegment.selectedSegmentIndex
+        if idx >= 0 && idx < SearchEngineType.allCases.count {
+            store.searchEngine = SearchEngineType.allCases[idx]
+        }
     }
 
     private func buildProxyCard() {

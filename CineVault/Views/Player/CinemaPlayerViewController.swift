@@ -242,6 +242,13 @@ final class CinemaPlayerViewController: UIViewController {
         topBar.addSubview(closeTabBtn)
         topBar.addSubview(progressBar)
 
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        [homeBtn, searchBtn, saveFavBtn, proxyPillBtn, tabsBtn, closeTabBtn].forEach {
+            $0.setContentCompressionResistancePriority(.required, for: .horizontal)
+            $0.setContentHuggingPriority(.required, for: .horizontal)
+        }
+
         // Volume Popover Card
         volumeCard.translatesAutoresizingMaskIntoConstraints = false
         volumeCard.backgroundColor = UIColor.cvElevated.withAlphaComponent(0.96)
@@ -551,7 +558,7 @@ final class CinemaPlayerViewController: UIViewController {
 
     @objc private func searchInPlayerTapped() {
         let alert = UIAlertController(
-            title: "Tìm Google hoặc nhập tên miền",
+            title: "Tìm kiếm (\(store.searchEngine.rawValue)) hoặc tên miền",
             message: "Nhập từ khóa cần tìm hoặc tên trang web:",
             preferredStyle: .alert
         )

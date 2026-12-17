@@ -149,13 +149,12 @@ enum WebScriptEngine {
                 return null;
             };
 
-            // Inject dark enterprise base background immediately to eliminate white web flash
+            // Keep scrollbars hidden and tap highlight clean without overriding page background/text contrast
             try {
                 var style = document.createElement('style');
                 style.id = '__cinevault_theme_css';
                 style.textContent = `
                     html, body {
-                        background-color: #090B10 !important;
                         -webkit-tap-highlight-color: transparent !important;
                     }
                     ::-webkit-scrollbar { display: none !important; }
@@ -267,12 +266,12 @@ enum WebScriptEngine {
             }
 
             function attachVideoListeners(el) {
+                if (el.__cvHooked) return;
+                el.__cvHooked = true;
                 applyAudioToMedia(el);
                 if (el.tagName === 'VIDEO') {
                     trySeekSavedPosition(el);
                 }
-                if (el.__cvHooked) return;
-                el.__cvHooked = true;
 
                 el.addEventListener('loadedmetadata', function() {
                     applyAudioToMedia(el);
@@ -322,17 +321,21 @@ enum WebScriptEngine {
 
             scanMedia();
 
+            var scanTimer = null;
             var observer = new MutationObserver(function() {
-                scanMedia();
+                if (scanTimer) return;
+                scanTimer = setTimeout(function() {
+                    scanTimer = null;
+                    scanMedia();
+                }, 450);
             });
             if (document.documentElement) {
                 observer.observe(document.documentElement, { childList: true, subtree: true });
             }
 
             setInterval(function() {
-                scanMedia();
                 emitProgress(false);
-            }, 1500);
+            }, 2500);
 
             document.addEventListener('visibilitychange', function() {
                 if (document.hidden) emitProgress(true);

@@ -6,6 +6,24 @@ extension Notification.Name {
     static let cineVaultProxyConfigChanged = Notification.Name("cineVaultProxyConfigChanged")
 }
 
+enum SearchEngineType: String, Codable, CaseIterable {
+    case bing = "Bing"
+    case duckduckgo = "DuckDuckGo"
+    case google = "Google"
+
+    func buildSearchURL(query: String) -> String {
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        switch self {
+        case .bing:
+            return "https://www.bing.com/search?q=\(encoded)"
+        case .duckduckgo:
+            return "https://html.duckduckgo.com/html/?q=\(encoded)"
+        case .google:
+            return "https://www.google.com/search?q=\(encoded)"
+        }
+    }
+}
+
 final class AppSettingsStore {
     static let shared = AppSettingsStore()
     static let defaultOTP = "000000"
@@ -25,6 +43,7 @@ final class AppSettingsStore {
         static let orientationMode = "cv_orientation_mode_v1"
         static let customVolume = "cv_custom_volume_v1"
         static let dataStoreUUID = "cv_datastore_uuid_v1"
+        static let searchEngine = "cv_search_engine_v1"
     }
 
     private let defaults = UserDefaults.standard
@@ -97,6 +116,9 @@ final class AppSettingsStore {
     var dataStoreUUID: UUID
     var dataStoreEpoch: Int = 0
     var useLocalProxyRelay: Bool = true
+    var searchEngine: SearchEngineType {
+        didSet { defaults.set(searchEngine.rawValue, forKey: Keys.searchEngine); notifyState() }
+    }
 
     private init() {
         let savedOTP = defaults.string(forKey: Keys.otpCode)
@@ -163,6 +185,13 @@ final class AppSettingsStore {
             let fresh = UUID()
             defaults.set(fresh.uuidString, forKey: Keys.dataStoreUUID)
             self.dataStoreUUID = fresh
+        }
+
+        if let seRaw = defaults.string(forKey: Keys.searchEngine),
+           let se = SearchEngineType(rawValue: seRaw) {
+            self.searchEngine = se
+        } else {
+            self.searchEngine = .bing
         }
 
         LocalProxyRelay.shared.configure(enabled: self.isProxyEnabled, profile: self.activeProxyProfile)
@@ -307,9 +336,8 @@ final class AppSettingsStore {
             targetURL = (lower.hasPrefix("http://") || lower.hasPrefix("https://")) ? trimmed : "https://\(trimmed)"
             initialTitle = URL(string: targetURL)?.host ?? trimmed
         } else {
-            let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
-            targetURL = "https://www.google.com/search?q=\(encoded)"
-            initialTitle = trimmed.isEmpty ? "Google" : "Tìm: \(trimmed)"
+            targetURL = searchEngine.buildSearchURL(query: trimmed)
+            initialTitle = trimmed.isEmpty ? searchEngine.rawValue : "Tìm: \(trimmed)"
         }
 
         let newTab = BrowserTab(
